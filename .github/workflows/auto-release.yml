@@ -33,11 +33,17 @@ jobs:
           mkdir -p www
           cp index.html style.css app.js www/
 
-      - name: Install Capacitor & Generate Proyek Android
+      - name: Install Capacitor & Konfigurasi Android
         run: |
           npm install
           npx cap add android
           npx cap sync android
+          python3 -c '
+          path = "android/app/src/main/res/values/strings.xml"
+          with open(path, "r") as f: data = f.read()
+          inject = "<string name=\"server_client_id\">136117746341-2s2jfou43vnfcjb7b1k42nrhv6qk11c7.apps.googleusercontent.com</string>\n</resources>"
+          with open(path, "w") as f: f.write(data.replace("</resources>", inject))
+          '
 
       - name: Build File APK
         run: |
