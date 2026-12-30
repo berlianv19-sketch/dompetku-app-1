@@ -4,7 +4,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   GoogleAuthProvider,
-  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -43,6 +44,7 @@ const authSubmitBtn = document.getElementById("auth-submit-btn");
 const toggleAuthLink = document.getElementById("toggle-auth-mode");
 const toggleText = document.getElementById("toggle-text");
 const authError = document.getElementById("auth-error");
+const googleLoginBtn = document.getElementById("google-login-btn");
 
 const userEmailDisplay = document.getElementById("user-email-display");
 const logoutBtn = document.getElementById("logout-btn");
@@ -59,54 +61,67 @@ let currentUser = null;
 let unsubscribeTx = null;
 let allTransactions = [];
 
-// Set tanggal default hari ini
-document.getElementById("date").valueAsDate = new Date();
+const dateInput = document.getElementById("date");
+if (dateInput) dateInput.valueAsDate = new Date();
 
 // Toggle Login / Daftar
-toggleAuthLink.addEventListener("click", (e) => {
-  e.preventDefault();
-  isRegisterMode = !isRegisterMode;
-  authError.textContent = "";
-  authTitle.textContent = isRegisterMode ? "Daftar Akun Baru" : "Masuk ke DompetKu";
-  authSubmitBtn.textContent = isRegisterMode ? "Daftar" : "Masuk";
-  toggleText.textContent = isRegisterMode ? "Sudah punya akun?" : "Belum punya akun?";
-  toggleAuthLink.textContent = isRegisterMode ? "Masuk di sini" : "Daftar sekarang";
-});
+if (toggleAuthLink) {
+  toggleAuthLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    isRegisterMode = !isRegisterMode;
+    authError.textContent = "";
+    authTitle.textContent = isRegisterMode ? "Daftar Akun Baru" : "Masuk ke DompetKu";
+    authSubmitBtn.textContent = isRegisterMode ? "Daftar" : "Masuk";
+    toggleText.textContent = isRegisterMode ? "Sudah punya akun?" : "Belum punya akun?";
+    toggleAuthLink.textContent = isRegisterMode ? "Masuk di sini" : "Daftar sekarang";
+  });
+}
 
-// Submit Login / Daftar
-authForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  authError.textContent = "";
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
+// Submit Login / Daftar Email
+if (authForm) {
+  authForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    authError.textContent = "";
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
 
-  try {
-    if (isRegisterMode) {
-      await createUserWithEmailAndPassword(auth, email, password);
-    } else {
-      await signInWithEmailAndPassword(auth, email, password);
+    try {
+      if (isRegisterMode) {
+        await createUserWithEmailAndPassword(auth, email, password);
+      } else {
+        await signInWithEmailAndPassword(auth, email, password);
+      }
+      authForm.reset();
+    } catch (err) {
+      authError.textContent = terjemahkanErrorFirebase(err.code);
     }
-    authForm.reset();
-  } catch (err) {
-    authError.textContent = terjemahkanErrorFirebase(err.code);
-  }
-});
+  });
+}
 
-// Login / Daftar dengan Google
-const googleLoginBtn = document.getElementById("google-login-btn");
+// Login / Daftar dengan Google (Redirect)
 const googleProvider = new GoogleAuthProvider();
+if (googleLoginBtn) {
+  googleLoginBtn.addEventListener("click", async () => {
+    authError.textContent = "";
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      authError.textContent = terjemahkanErrorFirebase(err.code);
+    }
+  });
+}
 
-googleLoginBtn.addEventListener("click", async () => {
-  authError.textContent = "";
-  try {
-    await signInWithPopup(auth, googleProvider);
-  } catch (err) {
+// Tangkap hasil setelah kembali dari halaman Google
+getRedirectResult(auth).catch((err) => {
+  if (err && authError) {
     authError.textContent = terjemahkanErrorFirebase(err.code);
   }
 });
 
 // Logout
-logoutBtn.addEventListener("click", () => signOut(auth));
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", () => signOut(auth));
+}
 
 // Pantau Status Login Pengguna
 onAuthStateChanged(auth, (user) => {
@@ -125,30 +140,32 @@ onAuthStateChanged(auth, (user) => {
 });
 
 // Tambah Transaksi
-txForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!currentUser) return;
+if (txForm) {
+  txForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!currentUser) return;
 
-  const desc = document.getElementById("desc").value.trim();
-  const amount = Number(document.getElementById("amount").value);
-  const type = document.getElementById("type").value;
-  const date = document.getElementById("date").value;
+    const desc = document.getElementById("desc").value.trim();
+    const amount = Number(document.getElementById("amount").value);
+    const type = document.getElementById("type").value;
+    const date = document.getElementById("date").value;
 
-  try {
-    await addDoc(collection(db, "transactions"), {
-      uid: currentUser.uid,
-      desc,
-      amount,
-      type,
-      date,
-      createdAt: serverTimestamp()
-    });
-    txForm.reset();
-    document.getElementById("date").valueAsDate = new Date();
-  } catch (err) {
-    alert("Gagal menyimpan transaksi: " + err.message);
-  }
-});
+    try {
+      await addDoc(collection(db, "transactions"), {
+        uid: currentUser.uid,
+        desc,
+        amount,
+        type,
+        date,
+        createdAt: serverTimestamp()
+      });
+      txForm.reset();
+      if (dateInput) dateInput.valueAsDate = new Date();
+    } catch (err) {
+      alert("Gagal menyimpan transaksi: " + err.message);
+    }
+  });
+}
 
 // Ambil Data Realtime per User
 function muatTransaksiRealtime(uid) {
@@ -158,15 +175,15 @@ function muatTransaksiRealtime(uid) {
       id: doc.id,
       ...doc.data()
     }));
-    // Urutkan terbaru di atas berdasarkan tanggal
     allTransactions.sort((a, b) => new Date(b.date) - new Date(a.date));
     renderUI();
   });
 }
 
-filterType.addEventListener("change", renderUI);
+if (filterType) {
+  filterType.addEventListener("change", renderUI);
+}
 
-// Render Ringkasan & Daftar Transaksi
 function renderUI() {
   let income = 0;
   let expense = 0;
@@ -209,7 +226,6 @@ function renderUI() {
     txList.appendChild(li);
   });
 
-  // Event hapus transaksi
   document.querySelectorAll(".delete-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-id");
@@ -242,7 +258,8 @@ function terjemahkanErrorFirebase(code) {
     "auth/email-already-in-use": "Email ini sudah terdaftar.",
     "auth/weak-password": "Kata sandi minimal 6 karakter.",
     "auth/invalid-email": "Format email tidak valid.",
-    "auth/popup-closed-by-user": "Jendela login Google ditutup sebelum selesai."
+    "auth/unauthorized-domain": "Domain ini belum didaftarkan di Authorized Domains Firebase.",
+    "auth/operation-not-allowed": "Metode login ini belum diaktifkan di Firebase Console."
   };
-  return map[code] || "Terjadi kesalahan autentikasi (" + code + ")";
+  return map[code] || "Terjadi kesalahan (" + code + ")";
 }
