@@ -1,3 +1,19 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DompetKu - Pengatur Keuangan Pribadi</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- HALAMAN LOGIN & DAFTAR -->
+  <div id="auth-container" class="auth-wrapper">
+    <div class="auth-card">
+      <h1 id="auth-title">Masuk ke DompetKu</h1>
+      <p id="auth-subtitle">Kelola pemasukan dan pengeluaranmu dengan rapi.</p>
+
       <form id="auth-form">
         <div class="form-group">
           <label for="email">Email</label>
@@ -22,3 +38,82 @@
         <span id="toggle-text">Belum punya akun?</span>
         <a href="#" id="toggle-auth-mode">Daftar sekarang</a>
       </p>
+    </div>
+  </div>
+
+  <!-- HALAMAN DASHBOARD UTAMA -->
+  <div id="app-container" class="app-wrapper hidden">
+    <header class="navbar">
+      <div class="brand">DompetKu</div>
+      <div class="user-info">
+        <span id="user-email-display"></span>
+        <button id="logout-btn" class="btn btn-outline">Keluar</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Ringkasan Saldo -->
+      <section class="summary-grid">
+        <div class="card balance">
+          <h3>Total Saldo</h3>
+          <p id="total-balance">Rp 0</p>
+        </div>
+        <div class="card income">
+          <h3>Pemasukan</h3>
+          <p id="total-income">Rp 0</p>
+        </div>
+        <div class="card expense">
+          <h3>Pengeluaran</h3>
+          <p id="total-expense">Rp 0</p>
+        </div>
+      </section>
+
+      <!-- Form Tambah Transaksi & Daftar Riwayat -->
+      <section class="content-grid">
+        <div class="card">
+          <h2>Tambah Transaksi</h2>
+          <form id="transaction-form">
+            <div class="form-group">
+              <label for="desc">Keterangan</label>
+              <input type="text" id="desc" placeholder="Contoh: Gaji Bulanan, Makan Siang" required />
+            </div>
+            <div class="form-group">
+              <label for="amount">Nominal (Rp)</label>
+              <input type="number" id="amount" placeholder="50000" min="1" required />
+            </div>
+            <div class="form-group">
+              <label for="type">Jenis</label>
+              <select id="type">
+                <option value="income">Pemasukan (+)</option>
+                <option value="expense">Pengeluaran (-)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="date">Tanggal</label>
+              <input type="date" id="date" required />
+            </div>
+            <button type="submit" class="btn btn-primary full-width">Simpan Transaksi</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="list-header">
+            <h2>Riwayat Transaksi</h2>
+            <select id="filter-type">
+              <option value="all">Semua</option>
+              <option value="income">Pemasukan</option>
+              <option value="expense">Pengeluaran</option>
+            </select>
+          </div>
+          <ul id="transaction-list" class="transaction-list">
+            <!-- Item transaksi akan dimuat via JS -->
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Firebase SDK (Modular v10 via CDN) -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
