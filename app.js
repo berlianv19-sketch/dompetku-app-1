@@ -20,7 +20,6 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { GoogleAuth } from "https://esm.sh/@codetrix-studio/capacitor-google-auth@3.4.0-rc.4";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBY75xvCAhDSnAPBw20uFfr1s6l86yxhk0",
@@ -38,10 +37,18 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Inisialisasi GoogleAuth jika berjalan di APK Android
-const isNativeApp = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-if (isNativeApp) {
-  GoogleAuth.initialize({
+// Inisialisasi GoogleAuth bawaan Capacitor saat dijalankan di APK
+const isNativeApp = Boolean(
+  window.Capacitor &&
+  window.Capacitor.isNativePlatform &&
+  window.Capacitor.isNativePlatform()
+);
+const NativeGoogleAuth = isNativeApp && window.Capacitor.Plugins
+  ? window.Capacitor.Plugins.GoogleAuth
+  : null;
+
+if (NativeGoogleAuth) {
+  NativeGoogleAuth.initialize({
     clientId: WEB_CLIENT_ID,
     scopes: ["profile", "email"],
     grantOfflineAccess: true
@@ -111,14 +118,14 @@ if (authForm) {
   });
 }
 
-// Login / Daftar dengan Google (APK Native & Web Browser)
+// Login / Daftar dengan Google (APK Native & Browser Web)
 const googleProvider = new GoogleAuthProvider();
 if (googleLoginBtn) {
   googleLoginBtn.addEventListener("click", async () => {
     authError.textContent = "";
     try {
-      if (isNativeApp) {
-        const googleUser = await GoogleAuth.signIn();
+      if (NativeGoogleAuth) {
+        const googleUser = await NativeGoogleAuth.signIn();
         const idToken = googleUser.authentication.idToken;
         const credential = GoogleAuthProvider.credential(idToken);
         await signInWithCredential(auth, credential);
@@ -137,8 +144,8 @@ if (googleLoginBtn) {
 // Logout
 if (logoutBtn) {
   logoutBtn.addEventListener("click", async () => {
-    if (isNativeApp) {
-      try { await GoogleAuth.signOut(); } catch (_) {}
+    if (NativeGoogleAuth) {
+      try { await NativeGoogleAuth.signOut(); } catch (_) {}
     }
     await signOut(auth);
   });
