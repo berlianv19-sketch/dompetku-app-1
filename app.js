@@ -14,6 +14,8 @@ import {
   collection,
   addDoc,
   deleteDoc,
+  updateDoc,
+  arrayUnion,
   doc,
   query,
   where,
@@ -72,6 +74,13 @@ const txForm = document.getElementById("transaction-form");
 const txList = document.getElementById("transaction-list");
 const filterType = document.getElementById("filter-type");
 
+const recurringForm = document.getElementById("recurring-form");
+const recCategory = document.getElementById("rec-category");
+const recTenorGroup = document.getElementById("rec-tenor-group");
+const recTenorInput = document.getElementById("rec-tenor");
+const recStartMonthInput = document.getElementById("rec-start-month");
+const recurringListEl = document.getElementById("recurring-list");
+
 const totalBalanceEl = document.getElementById("total-balance");
 const totalIncomeEl = document.getElementById("total-income");
 const totalExpenseEl = document.getElementById("total-expense");
@@ -79,10 +88,28 @@ const totalExpenseEl = document.getElementById("total-expense");
 let isRegisterMode = false;
 let currentUser = null;
 let unsubscribeTx = null;
+let unsubscribeRecurring = null;
 let allTransactions = [];
+let allRecurringRules = [];
+let isSyncingRecurring = false;
 
+// Set tanggal & bulan default hari ini
+const today = new Date();
 const dateInput = document.getElementById("date");
-if (dateInput) dateInput.valueAsDate = new Date();
+if (dateInput) dateInput.valueAsDate = today;
+
+const defaultMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+if (recStartMonthInput) recStartMonthInput.value = defaultMonthStr;
+
+// Tampilkan kolom Jumlah Cicilan hanya jika kategori "installment" dipilih
+if (recCategory) {
+  recCategory.addEventListener("change", () => {
+    const isInstallment = recCategory.value === "installment";
+    recTenorGroup.classList.toggle("hidden", !isInstallment);
+    recTenorInput.required = isInstallment;
+    if (!isInstallment) recTenorInput.value = "";
+  });
+}
 
 // Toggle Login / Daftar
 if (toggleAuthLink) {
@@ -118,7 +145,7 @@ if (authForm) {
   });
 }
 
-// Login / Daftar dengan Google (APK Native & Browser Web)
+// Login / Daftar dengan Google
 const googleProvider = new GoogleAuthProvider();
 if (googleLoginBtn) {
   googleLoginBtn.addEventListener("click", async () => {
@@ -159,15 +186,17 @@ onAuthStateChanged(auth, (user) => {
     authContainer.classList.add("hidden");
     appContainer.classList.remove("hidden");
     muatTransaksiRealtime(user.uid);
+    muatJadwalRutinRealtime(user.uid);
   } else {
     currentUser = null;
     if (unsubscribeTx) unsubscribeTx();
+    if (unsubscribeRecurring) unsubscribeRecurring();
     appContainer.classList.add("hidden");
     authContainer.classList.remove("hidden");
   }
 });
 
-// Tambah Transaksi
+// Tambah Transaksi Harian
 if (txForm) {
   txForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -192,6 +221,179 @@ if (txForm) {
     } catch (err) {
       alert("Gagal menyimpan transaksi: " + err.message);
     }
+  });
+}
+
+// Tambah Jadwal Bulanan / Pengeluaran Tetap / Cicilan
+if (recurringForm) {
+  recurringForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!currentUser) return;
+
+    const category = recCategory.value;
+    const desc = document.getElementById("rec-desc").value.trim();
+    const amount = Number(document.getElementById("rec-amount").value);
+    const dayOfMonth = Number(document.getElementById("rec-day").value);
+    const startMonth = recStartMonthInput.value;
+    const totalMonths = category === "installment" ? Number(recTenorInput.value) : null;
+    const type = category === "monthly_income" ? "income" : "expense";
+
+    try {
+      await addDoc(collection(db, "recurring_rules"), {
+        uid: currentUser.uid,
+        category,
+        type,
+        desc,
+        amount,
+        dayOfMonth,
+        startMonth,
+        totalMonths,
+        generatedMonths: [],
+        createdAt: serverTimestamp()
+      });
+      recurringForm.reset();
+      recTenorGroup.classList.add("hidden");
+      recTenorInput.required = false;
+      if (recStartMonthInput) recStartMonthInput.value = defaultMonthStr;
+    } catch (err) {
+      alert("Gagal menyimpan jadwal otomatis: " + err.message);
+    }
+  });
+}
+
+// Ambil & Sinkronkan Jadwal Rutin / Cicilan
+function muatJadwalRutinRealtime(uid) {
+  const q = query(collection(db, "recurring_rules"), where("uid", "==", uid));
+  unsubscribeRecurring = onSnapshot(q, async (snapshot) => {
+    allRecurringRules = snapshot.docs.map((d) => ({
+      id: d.id,
+      ...d.data()
+    }));
+    renderRecurringList();
+    await prosesJadwalJatuhTempo(uid, allRecurringRules);
+  });
+}
+
+// Proses otomatis pencatatan bulan yang sudah jatuh tempo
+async function prosesJadwalJatuhTempo(uid, rules) {
+  if (isSyncingRecurring) return;
+  isSyncingRecurring = true;
+
+  try {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+    const currentDay = now.getDate();
+
+    for (const rule of rules) {
+      if (!rule.startMonth) continue;
+      const generated = Array.isArray(rule.generatedMonths) ? [...rule.generatedMonths] : [];
+      if (rule.category === "installment" && rule.totalMonths && generated.length >= rule.totalMonths) {
+        continue;
+      }
+
+      const [startY, startM] = rule.startMonth.split("-").map(Number);
+      let y = startY;
+      let m = startM;
+
+      while (y < currentYear || (y === currentYear && m <= currentMonth)) {
+        if (rule.category === "installment" && rule.totalMonths && generated.length >= rule.totalMonths) {
+          break;
+        }
+
+        const isCurrentMonth = (y === currentYear && m === currentMonth);
+        const maxDaysInMonth = new Date(y, m, 0).getDate();
+        const effectiveDay = Math.min(rule.dayOfMonth || 1, maxDaysInMonth);
+
+        // Jika bulan berjalan dan tanggal belum tiba, tunggu sampai tanggalnya
+        if (isCurrentMonth && currentDay < effectiveDay) {
+          break;
+        }
+
+        const ymKey = `${y}-${String(m).padStart(2, "0")}`;
+        if (!generated.includes(ymKey)) {
+          const installmentNumber = generated.length + 1;
+          const txDate = `${ymKey}-${String(effectiveDay).padStart(2, "0")}`;
+          const txDesc = rule.category === "installment"
+            ? `${rule.desc} (${installmentNumber}/${rule.totalMonths})`
+            : `${rule.desc} (Rutin)`;
+
+          await addDoc(collection(db, "transactions"), {
+            uid,
+            desc: txDesc,
+            amount: rule.amount,
+            type: rule.type,
+            date: txDate,
+            recurringId: rule.id,
+            createdAt: serverTimestamp()
+          });
+
+          await updateDoc(doc(db, "recurring_rules", rule.id), {
+            generatedMonths: arrayUnion(ymKey)
+          });
+
+          generated.push(ymKey);
+        }
+
+        m++;
+        if (m > 12) {
+          m = 1;
+          y++;
+        }
+      }
+    }
+  } catch (err) {
+    console.error("Gagal memproses jadwal otomatis:", err);
+  } finally {
+    isSyncingRecurring = false;
+  }
+}
+
+function renderRecurringList() {
+  if (!recurringListEl) return;
+  recurringListEl.innerHTML = "";
+
+  if (allRecurringRules.length === 0) {
+    recurringListEl.innerHTML = `<li style="color:#64748b; font-size:0.82rem; text-align:center; padding:0.5rem 0;">Belum ada jadwal bulanan atau cicilan.</li>`;
+    return;
+  }
+
+  const labelMap = {
+    monthly_income: "Pemasukan Bulanan",
+    fixed_expense: "Pengeluaran Tetap",
+    installment: "Cicilan"
+  };
+
+  allRecurringRules.forEach((rule) => {
+    const generatedCount = Array.isArray(rule.generatedMonths) ? rule.generatedMonths.length : 0;
+    const isCompleted = rule.category === "installment" && rule.totalMonths && generatedCount >= rule.totalMonths;
+
+    const badgeText = rule.category === "installment"
+      ? (isCompleted ? `Lunas (${rule.totalMonths}/${rule.totalMonths})` : `Cicilan ${generatedCount}/${rule.totalMonths}x`)
+      : labelMap[rule.category];
+
+    const badgeClass = isCompleted ? "completed" : rule.category;
+
+    const li = document.createElement("li");
+    li.className = "rec-item";
+    li.innerHTML = `
+      <div class="rec-info">
+        <div class="rec-title-row">
+          <strong>${escapeHTML(rule.desc)}</strong>
+          <span class="rec-badge ${badgeClass}">${badgeText}</span>
+        </div>
+        <span class="rec-meta">${formatRupiah(rule.amount)} / bln • Setiap tgl ${rule.dayOfMonth}</span>
+      </div>
+      <button class="delete-btn rec-delete-btn" data-id="${rule.id}">Hapus</button>
+    `;
+    recurringListEl.appendChild(li);
+  });
+
+  document.querySelectorAll(".rec-delete-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-id");
+      await deleteDoc(doc(db, "recurring_rules", id));
+    });
   });
 }
 
@@ -248,13 +450,13 @@ function renderUI() {
       </div>
       <div class="tx-actions">
         <span class="tx-amount ${tx.type}">${sign} ${formatRupiah(tx.amount)}</span>
-        <button class="delete-btn" data-id="${tx.id}">Hapus</button>
+        <button class="delete-btn tx-delete-btn" data-id="${tx.id}">Hapus</button>
       </div>
     `;
     txList.appendChild(li);
   });
 
-  document.querySelectorAll(".delete-btn").forEach((btn) => {
+  document.querySelectorAll(".tx-delete-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-id");
       await deleteDoc(doc(db, "transactions", id));
