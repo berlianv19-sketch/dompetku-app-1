@@ -19,14 +19,29 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // GANTI KONFIGURASI INI DENGAN MILIK PROYEK FIREBASE ANDA
-const firebaseConfig = {
-  apiKey: "ISI_API_KEY_ANDA",
-  authDomain: "ISI_PROJECT_ID.firebaseapp.com",
-  projectId: "ISI_PROJECT_ID",
-  storageBucket: "ISI_PROJECT_ID.appspot.com",
-  messagingSenderId: "ISI_SENDER_ID",
-  appId: "ISI_APP_ID"
-};
+<script type="module">
+  // Import the functions you need from the SDKs you need
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
+  // TODO: Add SDKs for Firebase products that you want to use
+  // https://firebase.google.com/docs/web/setup#available-libraries
+
+  // Your web app's Firebase configuration
+  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+  const firebaseConfig = {
+    apiKey: "AIzaSyBY75xvCAhDSnAPBw20uFfr1s6l86yxhk0",
+    authDomain: "dompetku-4aca9.firebaseapp.com",
+    projectId: "dompetku-4aca9",
+    storageBucket: "dompetku-4aca9.firebasestorage.app",
+    messagingSenderId: "136117746341",
+    appId: "1:136117746341:web:b26a679d92426d6c306b4c",
+    measurementId: "G-43L0KC1K1D"
+  };
+
+  // Initialize Firebase
+  const app = initializeApp(firebaseConfig);
+  const analytics = getAnalytics(app);
+</script>
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
