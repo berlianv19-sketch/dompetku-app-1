@@ -1,0 +1,232 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  onSnapshot,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// GANTI KONFIGURASI INI DENGAN MILIK PROYEK FIREBASE ANDA
+const firebaseConfig = {
+  apiKey: "ISI_API_KEY_ANDA",
+  authDomain: "ISI_PROJECT_ID.firebaseapp.com",
+  projectId: "ISI_PROJECT_ID",
+  storageBucket: "ISI_PROJECT_ID.appspot.com",
+  messagingSenderId: "ISI_SENDER_ID",
+  appId: "ISI_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// Elemen DOM
+const authContainer = document.getElementById("auth-container");
+const appContainer = document.getElementById("app-container");
+const authForm = document.getElementById("auth-form");
+const authTitle = document.getElementById("auth-title");
+const authSubmitBtn = document.getElementById("auth-submit-btn");
+const toggleAuthLink = document.getElementById("toggle-auth-mode");
+const toggleText = document.getElementById("toggle-text");
+const authError = document.getElementById("auth-error");
+
+const userEmailDisplay = document.getElementById("user-email-display");
+const logoutBtn = document.getElementById("logout-btn");
+const txForm = document.getElementById("transaction-form");
+const txList = document.getElementById("transaction-list");
+const filterType = document.getElementById("filter-type");
+
+const totalBalanceEl = document.getElementById("total-balance");
+const totalIncomeEl = document.getElementById("total-income");
+const totalExpenseEl = document.getElementById("total-expense");
+
+let isRegisterMode = false;
+let currentUser = null;
+let unsubscribeTx = null;
+let allTransactions = [];
+
+// Set tanggal default hari ini
+document.getElementById("date").valueAsDate = new Date();
+
+// Toggle Login / Daftar
+toggleAuthLink.addEventListener("click", (e) => {
+  e.preventDefault();
+  isRegisterMode = !isRegisterMode;
+  authError.textContent = "";
+  authTitle.textContent = isRegisterMode ? "Daftar Akun Baru" : "Masuk ke DompetKu";
+  authSubmitBtn.textContent = isRegisterMode ? "Daftar" : "Masuk";
+  toggleText.textContent = isRegisterMode ? "Sudah punya akun?" : "Belum punya akun?";
+  toggleAuthLink.textContent = isRegisterMode ? "Masuk di sini" : "Daftar sekarang";
+});
+
+// Submit Login / Daftar
+authForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  authError.textContent = "";
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+
+  try {
+    if (isRegisterMode) {
+      await createUserWithEmailAndPassword(auth, email, password);
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+    }
+    authForm.reset();
+  } catch (err) {
+    authError.textContent = terjemahkanErrorFirebase(err.code);
+  }
+});
+
+// Logout
+logoutBtn.addEventListener("click", () => signOut(auth));
+
+// Pantau Status Login Pengguna
+onAuthStateChanged(auth, (user) => {
+  if (user) {
+    currentUser = user;
+    userEmailDisplay.textContent = user.email;
+    authContainer.classList.add("hidden");
+    appContainer.classList.remove("hidden");
+    muatTransaksiRealtime(user.uid);
+  } else {
+    currentUser = null;
+    if (unsubscribeTx) unsubscribeTx();
+    appContainer.classList.add("hidden");
+    authContainer.classList.remove("hidden");
+  }
+});
+
+// Tambah Transaksi
+txForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentUser) return;
+
+  const desc = document.getElementById("desc").value.trim();
+  const amount = Number(document.getElementById("amount").value);
+  const type = document.getElementById("type").value;
+  const date = document.getElementById("date").value;
+
+  try {
+    await addDoc(collection(db, "transactions"), {
+      uid: currentUser.uid,
+      desc,
+      amount,
+      type,
+      date,
+      createdAt: serverTimestamp()
+    });
+    txForm.reset();
+    document.getElementById("date").valueAsDate = new Date();
+  } catch (err) {
+    alert("Gagal menyimpan transaksi: " + err.message);
+  }
+});
+
+// Ambil Data Realtime per User
+function muatTransaksiRealtime(uid) {
+  const q = query(collection(db, "transactions"), where("uid", "==", uid));
+  unsubscribeTx = onSnapshot(q, (snapshot) => {
+    allTransactions = snapshot.docs.map((doc) => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+    // Urutkan terbaru di atas berdasarkan tanggal
+    allTransactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+    renderUI();
+  });
+}
+
+filterType.addEventListener("change", renderUI);
+
+// Render Ringkasan & Daftar Transaksi
+function renderUI() {
+  let income = 0;
+  let expense = 0;
+
+  allTransactions.forEach((tx) => {
+    if (tx.type === "income") income += tx.amount;
+    else expense += tx.amount;
+  });
+
+  totalIncomeEl.textContent = formatRupiah(income);
+  totalExpenseEl.textContent = formatRupiah(expense);
+  totalBalanceEl.textContent = formatRupiah(income - expense);
+
+  const selectedFilter = filterType.value;
+  const filtered = allTransactions.filter((tx) =>
+    selectedFilter === "all" ? true : tx.type === selectedFilter
+  );
+
+  txList.innerHTML = "";
+  if (filtered.length === 0) {
+    txList.innerHTML = `<li style="color:#64748b; text-align:center; padding:1rem 0;">Belum ada transaksi.</li>`;
+    return;
+  }
+
+  filtered.forEach((tx) => {
+    const li = document.createElement("li");
+    li.className = "transaction-item";
+    const sign = tx.type === "income" ? "+" : "-";
+
+    li.innerHTML = `
+      <div class="tx-info">
+        <strong>${escapeHTML(tx.desc)}</strong>
+        <small>${tx.date}</small>
+      </div>
+      <div class="tx-actions">
+        <span class="tx-amount ${tx.type}">${sign} ${formatRupiah(tx.amount)}</span>
+        <button class="delete-btn" data-id="${tx.id}">Hapus</button>
+      </div>
+    `;
+    txList.appendChild(li);
+  });
+
+  // Event hapus transaksi
+  document.querySelectorAll(".delete-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-id");
+      await deleteDoc(doc(db, "transactions", id));
+    });
+  });
+}
+
+function formatRupiah(angka) {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    minimumFractionDigits: 0
+  }).format(angka);
+}
+
+function escapeHTML(str) {
+  return str.replace(/[&<>'"]/g, (tag) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "'": "&#39;",
+    '"': "&quot;"
+  }[tag]));
+}
+
+function terjemahkanErrorFirebase(code) {
+  const map = {
+    "auth/invalid-credential": "Email atau kata sandi salah.",
+    "auth/email-already-in-use": "Email ini sudah terdaftar.",
+    "auth/weak-password": "Kata sandi minimal 6 karakter.",
+    "auth/invalid-email": "Format email tidak valid."
+  };
+  return map[code] || "Terjadi kesalahan autentikasi (" + code + ")";
+}
