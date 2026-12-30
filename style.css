@@ -11,6 +11,8 @@
   --green-soft: #ecfdf5;
   --red: #e11d48;
   --red-soft: #fff1f2;
+  --amber: #d97706;
+  --amber-soft: #fffbeb;
   --border: #e2e8f0;
   --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
   --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.07);
@@ -331,6 +333,12 @@ body {
   align-items: start;
 }
 
+.stack-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
 @media (max-width: 768px) {
   .content-grid {
     grid-template-columns: 1fr;
@@ -357,6 +365,12 @@ body {
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--text);
+}
+
+.card-subtitle {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
 }
 
 /* ==================== FORMS & INPUTS ==================== */
@@ -474,8 +488,15 @@ body {
   transform: translateY(-1px);
 }
 
-.btn-primary:active {
-  transform: translateY(0);
+.btn-secondary {
+  background: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+}
+
+.btn-secondary:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
 }
 
 .full-width {
@@ -519,6 +540,91 @@ body {
   border-color: #cbd5e1;
 }
 
+/* ==================== RECURRING LIST ==================== */
+.recurring-list-wrapper {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.recurring-list-wrapper h3 {
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 0.75rem;
+}
+
+.recurring-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.rec-item {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.rec-info {
+  min-width: 0;
+}
+
+.rec-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.rec-title-row strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rec-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.15rem 0.48rem;
+  border-radius: 6px;
+}
+
+.rec-badge.monthly_income {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.rec-badge.fixed_expense {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.rec-badge.installment {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.rec-badge.completed {
+  background: #e2e8f0;
+  color: var(--text-secondary);
+}
+
+.rec-meta {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
+}
+
 /* ==================== TRANSACTION LIST ==================== */
 .list-header {
   display: flex;
@@ -531,7 +637,7 @@ body {
 
 .transaction-list {
   list-style: none;
-  max-height: 440px;
+  max-height: 680px;
   overflow-y: auto;
 }
 
