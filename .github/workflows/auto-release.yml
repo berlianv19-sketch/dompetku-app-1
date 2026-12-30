@@ -32,8 +32,21 @@ jobs:
             echo "ERROR: Secret KEYSTORE_BASE64 belum diisi!"
             exit 1
           fi
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > dompetku.keystore
-          keytool -list -keystore dompetku.keystore -storepass dompetku123 > /dev/null
+
+          # Bersihkan spasi/baris baru agar tidak error saat decode dari HP
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '[:space:]' | base64 -d > dompetku.keystore
+
+          # Deteksi otomatis kata sandi & alias keystore
+          if keytool -list -keystore dompetku.keystore -storepass dompetku123 >/dev/null 2>&1; then
+            echo "STORE_PASS=dompetku123" >> $GITHUB_ENV
+            echo "KEY_ALIAS=dompetku" >> $GITHUB_ENV
+          elif keytool -list -keystore dompetku.keystore -storepass android >/dev/null 2>&1; then
+            echo "STORE_PASS=android" >> $GITHUB_ENV
+            echo "KEY_ALIAS=androiddebugkey" >> $GITHUB_ENV
+          else
+            echo "ERROR: Isi KEYSTORE_BASE64 rusak atau terpotong saat disalin. Ulangi copy Base64 murni tanpa teks tambahan."
+            exit 1
+          fi
 
       - name: Siapkan folder web untuk Capacitor
         run: |
@@ -53,15 +66,15 @@ jobs:
           inject = "<string name=\"server_client_id\">136117746341-2s2jfou43vnfcjb7b1k42nrhv6qk11c7.apps.googleusercontent.com</string>\n</resources>"
           with open(path, "w") as f: f.write(data.replace("</resources>", inject))
           '
-          cat << 'EOF' >> android/app/build.gradle
+          cat << EOF >> android/app/build.gradle
 
           android {
               signingConfigs {
                   dompetkuKey {
                       storeFile file("dompetku.keystore")
-                      storePassword "dompetku123"
-                      keyAlias "dompetku"
-                      keyPassword "dompetku123"
+                      storePassword "${{ env.STORE_PASS }}"
+                      keyAlias "${{ env.KEY_ALIAS }}"
+                      keyPassword "${{ env.STORE_PASS }}"
                   }
               }
               buildTypes {
