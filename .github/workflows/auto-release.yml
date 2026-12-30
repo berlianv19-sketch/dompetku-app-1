@@ -88,11 +88,11 @@ jobs:
           with open(manifest_path, "w") as f:
               f.write(m_data.replace("</application>", service_xml))
 
-          # 3. Buat BankNotifListener.java
+          # 3. Buat BankNotifListener.java (menggunakan raw string r''' agar regex Java valid)
           java_dir = "android/app/src/main/java/com/dompetku/app"
           os.makedirs(java_dir, exist_ok=True)
 
-          listener_code = '''package com.dompetku.app;
+          listener_code = r'''package com.dompetku.app;
 
           import android.app.Notification;
           import android.content.Context;
@@ -208,7 +208,7 @@ jobs:
               f.write(listener_code)
 
           # 4. Buat BankNotifPlugin.java
-          plugin_code = '''package com.dompetku.app;
+          plugin_code = r'''package com.dompetku.app;
 
           import android.content.ComponentName;
           import android.content.Context;
