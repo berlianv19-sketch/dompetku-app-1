@@ -14,8 +14,6 @@ jobs:
     steps:
       - name: Checkout kode
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -28,21 +26,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Siapkan Keystore Permanen (SHA-1 Statis)
+      - name: Ambil Keystore Rahasia dari Secrets
         run: |
           mkdir -p ~/.android
-          if [ ! -f debug.keystore ]; then
-            keytool -genkey -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add debug.keystore
-            git commit -m "chore: simpan debug.keystore permanen [skip ci]"
-            git push
-          fi
-          cp debug.keystore ~/.android/debug.keystore
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
 
       - name: Siapkan folder web untuk Capacitor
         run: |
