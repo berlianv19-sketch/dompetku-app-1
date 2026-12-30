@@ -4,8 +4,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   GoogleAuthProvider,
-  signInWithRedirect,
-  getRedirectResult,
+  signInWithPopup,
+  signInWithCredential,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -20,6 +20,7 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { GoogleAuth } from "https://esm.sh/@codetrix-studio/capacitor-google-auth@3.4.0-rc.4";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBY75xvCAhDSnAPBw20uFfr1s6l86yxhk0",
@@ -31,9 +32,21 @@ const firebaseConfig = {
   measurementId: "G-43L0KC1K1D"
 };
 
+const WEB_CLIENT_ID = "136117746341-2s2jfou43vnfcjb7b1k42nrhv6qk11c7.apps.googleusercontent.com";
+
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+
+// Inisialisasi GoogleAuth jika berjalan di APK Android
+const isNativeApp = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+if (isNativeApp) {
+  GoogleAuth.initialize({
+    clientId: WEB_CLIENT_ID,
+    scopes: ["profile", "email"],
+    grantOfflineAccess: true
+  });
+}
 
 // Elemen DOM
 const authContainer = document.getElementById("auth-container");
@@ -98,29 +111,37 @@ if (authForm) {
   });
 }
 
-// Login / Daftar dengan Google (Redirect)
+// Login / Daftar dengan Google (APK Native & Web Browser)
 const googleProvider = new GoogleAuthProvider();
 if (googleLoginBtn) {
   googleLoginBtn.addEventListener("click", async () => {
     authError.textContent = "";
     try {
-      await signInWithRedirect(auth, googleProvider);
+      if (isNativeApp) {
+        const googleUser = await GoogleAuth.signIn();
+        const idToken = googleUser.authentication.idToken;
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
     } catch (err) {
-      authError.textContent = terjemahkanErrorFirebase(err.code);
+      console.error(err);
+      authError.textContent = err.code
+        ? terjemahkanErrorFirebase(err.code)
+        : "Login Google gagal: " + (err.message || JSON.stringify(err));
     }
   });
 }
 
-// Tangkap hasil setelah kembali dari halaman Google
-getRedirectResult(auth).catch((err) => {
-  if (err && authError) {
-    authError.textContent = terjemahkanErrorFirebase(err.code);
-  }
-});
-
 // Logout
 if (logoutBtn) {
-  logoutBtn.addEventListener("click", () => signOut(auth));
+  logoutBtn.addEventListener("click", async () => {
+    if (isNativeApp) {
+      try { await GoogleAuth.signOut(); } catch (_) {}
+    }
+    await signOut(auth);
+  });
 }
 
 // Pantau Status Login Pengguna
@@ -259,7 +280,8 @@ function terjemahkanErrorFirebase(code) {
     "auth/weak-password": "Kata sandi minimal 6 karakter.",
     "auth/invalid-email": "Format email tidak valid.",
     "auth/unauthorized-domain": "Domain ini belum didaftarkan di Authorized Domains Firebase.",
-    "auth/operation-not-allowed": "Metode login ini belum diaktifkan di Firebase Console."
+    "auth/operation-not-allowed": "Metode login ini belum diaktifkan di Firebase Console.",
+    "auth/popup-closed-by-user": "Jendela login Google ditutup sebelum selesai."
   };
   return map[code] || "Terjadi kesalahan (" + code + ")";
 }
