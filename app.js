@@ -39,7 +39,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Inisialisasi GoogleAuth Capacitor di APK
+// Inisialisasi Capacitor Native Plugins
 const isNativeApp = Boolean(
   window.Capacitor &&
   window.Capacitor.isNativePlatform &&
@@ -47,6 +47,9 @@ const isNativeApp = Boolean(
 );
 const NativeGoogleAuth = isNativeApp && window.Capacitor.Plugins
   ? window.Capacitor.Plugins.GoogleAuth
+  : null;
+const BankNotifPlugin = isNativeApp && window.Capacitor.Plugins
+  ? window.Capacitor.Plugins.BankNotif
   : null;
 
 if (NativeGoogleAuth) {
@@ -79,33 +82,23 @@ const pinUnlockError = document.getElementById("pin-unlock-error");
 const pinUnlockBtn = document.getElementById("pin-unlock-btn");
 const pinModal = document.getElementById("pin-modal");
 
-function cekKunciPinSaatBuka() {
+if (localStorage.getItem("dompetku_pin") && pinLockScreen) {
+  pinLockScreen.classList.remove("hidden");
+}
+
+pinUnlockBtn?.addEventListener("click", () => {
   const savedPin = localStorage.getItem("dompetku_pin");
-  if (savedPin && pinLockScreen) {
-    pinLockScreen.classList.remove("hidden");
+  if (pinUnlockInput.value === savedPin) {
+    pinLockScreen.classList.add("hidden");
+    pinUnlockInput.value = "";
+    pinUnlockError.textContent = "";
+  } else {
+    pinUnlockError.textContent = "PIN salah. Silakan coba lagi.";
   }
-}
-cekKunciPinSaatBuka();
-
-if (pinUnlockBtn) {
-  pinUnlockBtn.addEventListener("click", () => {
-    const savedPin = localStorage.getItem("dompetku_pin");
-    if (pinUnlockInput.value === savedPin) {
-      pinLockScreen.classList.add("hidden");
-      pinUnlockInput.value = "";
-      pinUnlockError.textContent = "";
-    } else {
-      pinUnlockError.textContent = "PIN salah. Silakan coba lagi.";
-    }
-  });
-}
-
-document.getElementById("pin-settings-btn")?.addEventListener("click", () => {
-  pinModal.classList.remove("hidden");
 });
-document.getElementById("close-pin-modal")?.addEventListener("click", () => {
-  pinModal.classList.add("hidden");
-});
+
+document.getElementById("pin-settings-btn")?.addEventListener("click", () => pinModal.classList.remove("hidden"));
+document.getElementById("close-pin-modal")?.addEventListener("click", () => pinModal.classList.add("hidden"));
 document.getElementById("pin-setup-form")?.addEventListener("submit", (e) => {
   e.preventDefault();
   const val = document.getElementById("new-pin-input").value.trim();
@@ -135,6 +128,7 @@ const googleLoginBtn = document.getElementById("google-login-btn");
 
 const userEmailDisplay = document.getElementById("user-email-display");
 const logoutBtn = document.getElementById("logout-btn");
+const bankNotifBtn = document.getElementById("bank-notif-btn");
 
 const reportMonthPicker = document.getElementById("report-month-picker");
 const showAllMonthsBtn = document.getElementById("show-all-months-btn");
@@ -168,20 +162,111 @@ let allBudgets = [];
 let allGoals = [];
 let allRecurringRules = [];
 let isSyncingRecurring = false;
+let isSyncingBankNotif = false;
 let isCreatingDefaultWallets = false;
 let expenseChartInstance = null;
 
-// Set tanggal & bulan default
 const today = new Date();
 const defaultMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-let selectedPeriodMonth = defaultMonthStr; // kosong "" berarti Semua Waktu
+let selectedPeriodMonth = defaultMonthStr;
 
 if (reportMonthPicker) reportMonthPicker.value = defaultMonthStr;
 if (document.getElementById("date")) document.getElementById("date").valueAsDate = today;
 if (document.getElementById("transfer-date")) document.getElementById("transfer-date").valueAsDate = today;
 if (recStartMonthInput) recStartMonthInput.value = defaultMonthStr;
 
-// ==================== TAB NAVIGATION ====================
+// ==================== BANK NOTIFICATION LISTENER SYNC ====================
+async function cekDanSinkronNotifikasiBank(showToast = false) {
+  if (!BankNotifPlugin) {
+    if (bankNotifBtn) bankNotifBtn.textContent = "🔔 Auto-Notif (Khusus APK)";
+    if (showToast) alert("Fitur pembaca notifikasi bank hanya aktif saat dijalankan di aplikasi Android (APK).");
+    return;
+  }
+
+  try {
+    const perm = await BankNotifPlugin.isPermissionGranted();
+    if (!perm.granted) {
+      if (bankNotifBtn) {
+        bankNotifBtn.textContent = "🔔 Aktifkan Notif Bank";
+        bankNotifBtn.classList.remove("active");
+      }
+      if (showToast) {
+        const setuju = confirm(
+          "Izinkan DompetKu membaca notifikasi dari myBCA, BRImo, Allo Bank, DANA, dan GoPay agar transaksi tercatat otomatis?"
+        );
+        if (setuju) await BankNotifPlugin.openPermissionSettings();
+      }
+      return;
+    }
+
+    if (bankNotifBtn) {
+      bankNotifBtn.textContent = "🔔 Auto-Notif: Aktif";
+      bankNotifBtn.classList.add("active");
+    }
+
+    if (!currentUser || isSyncingBankNotif) return;
+    isSyncingBankNotif = true;
+
+    const res = await BankNotifPlugin.consumePending();
+    const items = JSON.parse(res.items || "[]");
+    let addedCount = 0;
+
+    for (const item of items) {
+      const bankName = item.bank || "Bank";
+      const isEwallet = ["DANA", "GoPay"].includes(bankName);
+
+      // Cari dompet yang namanya mengandung nama bank, atau fallback ke Rekening Bank / E-Wallet
+      let matchedWallet = allWallets.find((w) =>
+        w.name.toLowerCase().includes(bankName.toLowerCase())
+      );
+      if (!matchedWallet) {
+        matchedWallet = allWallets.find((w) =>
+          isEwallet ? w.name.toLowerCase().includes("wallet") : w.name.toLowerCase().includes("bank")
+        );
+      }
+      const targetWalletId = matchedWallet ? matchedWallet.id : (allWallets[0]?.id || "");
+
+      const dt = new Date(item.timestamp || Date.now());
+      const dateStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      const cleanBody = (item.body || item.title || "").slice(0, 60);
+      const desc = `[${bankName}] ${cleanBody || (item.type === "income" ? "Dana Masuk" : "Transaksi Keluar")}`;
+
+      await addDoc(collection(db, "transactions"), {
+        uid: currentUser.uid,
+        desc,
+        amount: Number(item.amount),
+        type: item.type,
+        category: item.type === "income" ? "Gaji & Bonus" : "Belanja",
+        walletId: targetWalletId,
+        date: dateStr,
+        autoFromNotif: true,
+        createdAt: serverTimestamp()
+      });
+      addedCount++;
+    }
+
+    if (showToast) {
+      alert(
+        addedCount > 0
+          ? `${addedCount} transaksi baru dari notifikasi bank berhasil dicatat otomatis!`
+          : "Auto-Notif Bank aktif. Belum ada notifikasi mutasi baru."
+      );
+    }
+  } catch (err) {
+    console.error("Error sinkronisasi notifikasi bank:", err);
+  } finally {
+    isSyncingBankNotif = false;
+  }
+}
+
+bankNotifBtn?.addEventListener("click", () => cekDanSinkronNotifikasiBank(true));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && currentUser) {
+    cekDanSinkronNotifikasiBank(false);
+  }
+});
+
+// ==================== TAB & PERIOD NAVIGATION ====================
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -191,29 +276,24 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
-// ==================== PERIOD FILTER ====================
-if (reportMonthPicker) {
-  reportMonthPicker.addEventListener("change", () => {
-    selectedPeriodMonth = reportMonthPicker.value;
-    showAllMonthsBtn?.classList.remove("active");
-    renderAll();
-  });
-}
+reportMonthPicker?.addEventListener("change", () => {
+  selectedPeriodMonth = reportMonthPicker.value;
+  showAllMonthsBtn?.classList.remove("active");
+  renderAll();
+});
 
-if (showAllMonthsBtn) {
-  showAllMonthsBtn.addEventListener("click", () => {
-    if (selectedPeriodMonth === "") {
-      selectedPeriodMonth = defaultMonthStr;
-      reportMonthPicker.value = defaultMonthStr;
-      showAllMonthsBtn.classList.remove("active");
-    } else {
-      selectedPeriodMonth = "";
-      reportMonthPicker.value = "";
-      showAllMonthsBtn.classList.add("active");
-    }
-    renderAll();
-  });
-}
+showAllMonthsBtn?.addEventListener("click", () => {
+  if (selectedPeriodMonth === "") {
+    selectedPeriodMonth = defaultMonthStr;
+    reportMonthPicker.value = defaultMonthStr;
+    showAllMonthsBtn.classList.remove("active");
+  } else {
+    selectedPeriodMonth = "";
+    reportMonthPicker.value = "";
+    showAllMonthsBtn.classList.add("active");
+  }
+  renderAll();
+});
 
 // ==================== AUTH HANDLERS ====================
 toggleAuthLink?.addEventListener("click", (e) => {
@@ -278,6 +358,7 @@ onAuthStateChanged(auth, (user) => {
     authContainer.classList.add("hidden");
     appContainer.classList.remove("hidden");
     initUserListeners(user.uid);
+    cekDanSinkronNotifikasiBank(false);
   } else {
     currentUser = null;
     appContainer.classList.add("hidden");
@@ -287,7 +368,6 @@ onAuthStateChanged(auth, (user) => {
 
 // ==================== REALTIME FIRESTORE LISTENERS ====================
 function initUserListeners(uid) {
-  // 1. Wallets
   const qWallets = query(collection(db, "wallets"), where("uid", "==", uid));
   unsubscribers.push(onSnapshot(qWallets, async (snap) => {
     allWallets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -311,9 +391,9 @@ function initUserListeners(uid) {
     }
     populateWalletSelects();
     renderAll();
+    cekDanSinkronNotifikasiBank(false);
   }));
 
-  // 2. Transactions
   const qTx = query(collection(db, "transactions"), where("uid", "==", uid));
   unsubscribers.push(onSnapshot(qTx, (snap) => {
     allTransactions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -321,21 +401,18 @@ function initUserListeners(uid) {
     renderAll();
   }));
 
-  // 3. Budgets
   const qBudgets = query(collection(db, "budgets"), where("uid", "==", uid));
   unsubscribers.push(onSnapshot(qBudgets, (snap) => {
     allBudgets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderBudgets();
   }));
 
-  // 4. Goals
   const qGoals = query(collection(db, "goals"), where("uid", "==", uid));
   unsubscribers.push(onSnapshot(qGoals, (snap) => {
     allGoals = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderGoals();
   }));
 
-  // 5. Recurring Rules
   const qRec = query(collection(db, "recurring_rules"), where("uid", "==", uid));
   unsubscribers.push(onSnapshot(qRec, async (snap) => {
     allRecurringRules = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -378,16 +455,10 @@ function hitungSaldoPerDompet() {
   allTransactions.forEach((tx) => {
     const amt = Number(tx.amount || 0);
     if (tx.type === "transfer") {
-      if (tx.fromWalletId && balances[tx.fromWalletId] !== undefined) {
-        balances[tx.fromWalletId] -= amt;
-      }
-      if (tx.toWalletId && balances[tx.toWalletId] !== undefined) {
-        balances[tx.toWalletId] += amt;
-      }
+      if (tx.fromWalletId && balances[tx.fromWalletId] !== undefined) balances[tx.fromWalletId] -= amt;
+      if (tx.toWalletId && balances[tx.toWalletId] !== undefined) balances[tx.toWalletId] += amt;
     } else {
-      const targetWallet = (tx.walletId && balances[tx.walletId] !== undefined)
-        ? tx.walletId
-        : defaultWalletId;
+      const targetWallet = (tx.walletId && balances[tx.walletId] !== undefined) ? tx.walletId : defaultWalletId;
       if (balances[targetWallet] !== undefined) {
         balances[targetWallet] += tx.type === "income" ? amt : -amt;
       }
@@ -420,11 +491,8 @@ txForm?.addEventListener("submit", async (e) => {
   }
 });
 
-// Edit Modal Logic
 const editModal = document.getElementById("edit-modal");
-document.getElementById("close-edit-modal")?.addEventListener("click", () => {
-  editModal.classList.add("hidden");
-});
+document.getElementById("close-edit-modal")?.addEventListener("click", () => editModal.classList.add("hidden"));
 
 function bukaModalEdit(tx) {
   document.getElementById("edit-tx-id").value = tx.id;
@@ -685,7 +753,6 @@ function renderAll() {
   const totalWealth = Object.values(walletBalances).reduce((acc, v) => acc + v, 0);
   totalBalanceEl.textContent = formatRupiah(totalWealth);
 
-  // Render Wallet Strip di Hero Card
   walletsStripEl.innerHTML = allWallets.map((w) => `
     <div class="wallet-pill-card">
       <span>${escapeHTML(w.name)}</span>
@@ -693,7 +760,6 @@ function renderAll() {
     </div>
   `).join("");
 
-  // Render Daftar Kelola Dompet di Tab 2
   const walletsManageList = document.getElementById("wallets-manage-list");
   if (walletsManageList) {
     walletsManageList.innerHTML = allWallets.map((w) => `
@@ -713,7 +779,6 @@ function renderAll() {
     });
   }
 
-  // Hitung Pemasukan & Pengeluaran Periode Terpilih
   const periodTxs = getPeriodTransactions();
   let income = 0;
   let expense = 0;
