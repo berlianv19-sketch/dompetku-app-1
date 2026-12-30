@@ -33,10 +33,8 @@ jobs:
             exit 1
           fi
 
-          # Bersihkan spasi/baris baru agar tidak error saat decode dari HP
           echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '[:space:]' | base64 -d > dompetku.keystore
 
-          # Deteksi otomatis kata sandi & alias keystore
           if keytool -list -keystore dompetku.keystore -storepass dompetku123 >/dev/null 2>&1; then
             echo "STORE_PASS=dompetku123" >> $GITHUB_ENV
             echo "KEY_ALIAS=dompetku" >> $GITHUB_ENV
@@ -44,7 +42,7 @@ jobs:
             echo "STORE_PASS=android" >> $GITHUB_ENV
             echo "KEY_ALIAS=androiddebugkey" >> $GITHUB_ENV
           else
-            echo "ERROR: Isi KEYSTORE_BASE64 rusak atau terpotong saat disalin. Ulangi copy Base64 murni tanpa teks tambahan."
+            echo "ERROR: Isi KEYSTORE_BASE64 rusak atau terpotong saat disalin."
             exit 1
           fi
 
@@ -53,19 +51,235 @@ jobs:
           mkdir -p www
           cp index.html style.css app.js www/
 
-      - name: Install Capacitor & Konfigurasi Android
+      - name: Install Capacitor & Konfigurasi Android + Notification Listener
         run: |
           npm install
           npx cap add android
           cp google-services.json android/app/google-services.json
           cp dompetku.keystore android/app/dompetku.keystore
           npx cap sync android
-          python3 -c '
-          path = "android/app/src/main/res/values/strings.xml"
-          with open(path, "r") as f: data = f.read()
-          inject = "<string name=\"server_client_id\">136117746341-2s2jfou43vnfcjb7b1k42nrhv6qk11c7.apps.googleusercontent.com</string>\n</resources>"
-          with open(path, "w") as f: f.write(data.replace("</resources>", inject))
-          '
+
+          python3 - << 'PY'
+          import os
+
+          # 1. Inject server_client_id ke strings.xml
+          strings_path = "android/app/src/main/res/values/strings.xml"
+          with open(strings_path, "r") as f:
+              s_data = f.read()
+          inject_str = '<string name="server_client_id">136117746341-2s2jfou43vnfcjb7b1k42nrhv6qk11c7.apps.googleusercontent.com</string>\n</resources>'
+          with open(strings_path, "w") as f:
+              f.write(s_data.replace("</resources>", inject_str))
+
+          # 2. Daftarkan NotificationListenerService di AndroidManifest.xml
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r") as f:
+              m_data = f.read()
+          service_xml = '''
+              <service
+                  android:name=".BankNotifListener"
+                  android:label="DompetKu Auto-Catat Bank"
+                  android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.service.notification.NotificationListenerService" />
+                  </intent-filter>
+              </service>
+          </application>'''
+          with open(manifest_path, "w") as f:
+              f.write(m_data.replace("</application>", service_xml))
+
+          # 3. Buat BankNotifListener.java
+          java_dir = "android/app/src/main/java/com/dompetku/app"
+          os.makedirs(java_dir, exist_ok=True)
+
+          listener_code = '''package com.dompetku.app;
+
+          import android.app.Notification;
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.os.Bundle;
+          import android.service.notification.NotificationListenerService;
+          import android.service.notification.StatusBarNotification;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import java.util.HashMap;
+          import java.util.Map;
+          import java.util.regex.Matcher;
+          import java.util.regex.Pattern;
+
+          public class BankNotifListener extends NotificationListenerService {
+              private static final Map<String, String> BANK_PACKAGES = new HashMap<>();
+              static {
+                  BANK_PACKAGES.put("com.bca", "BCA Mobile");
+                  BANK_PACKAGES.put("com.bca.mybca.omni.android", "myBCA");
+                  BANK_PACKAGES.put("id.co.bri.brimo", "BRImo");
+                  BANK_PACKAGES.put("com.allobank.app", "Allo Bank");
+                  BANK_PACKAGES.put("id.dana", "DANA");
+                  BANK_PACKAGES.put("com.gojek.app", "GoPay");
+                  BANK_PACKAGES.put("com.gojek.gopay", "GoPay");
+              }
+
+              @Override
+              public void onNotificationPosted(StatusBarNotification sbn) {
+                  if (sbn == null) return;
+                  String pkg = sbn.getPackageName();
+                  if (!BANK_PACKAGES.containsKey(pkg)) return;
+
+                  Notification notification = sbn.getNotification();
+                  if (notification == null || notification.extras == null) return;
+
+                  Bundle extras = notification.extras;
+                  CharSequence titleCs = extras.getCharSequence(Notification.EXTRA_TITLE);
+                  CharSequence textCs = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+                  if (textCs == null) textCs = extras.getCharSequence(Notification.EXTRA_TEXT);
+
+                  String title = titleCs != null ? titleCs.toString() : "";
+                  String body = textCs != null ? textCs.toString() : "";
+                  String fullText = (title + " " + body).trim();
+                  if (fullText.isEmpty()) return;
+
+                  long amount = extractAmount(fullText);
+                  if (amount <= 0) return;
+
+                  String lower = fullText.toLowerCase();
+                  boolean isIncome = lower.contains("masuk")
+                      || lower.contains("diterima")
+                      || lower.contains("terima dana")
+                      || lower.contains("top up")
+                      || lower.contains("topup")
+                      || lower.contains("kredit")
+                      || lower.contains("cashback")
+                      || lower.contains("transfer dari");
+
+                  boolean isExpense = lower.contains("keluar")
+                      || lower.contains("pembayaran")
+                      || lower.contains("bayar")
+                      || lower.contains("qris")
+                      || lower.contains("transfer ke")
+                      || lower.contains("debet")
+                      || lower.contains("debit")
+                      || lower.contains("tarik tunai")
+                      || lower.contains("transaksi berhasil");
+
+                  if (!isIncome && !isExpense) return;
+                  String type = isIncome ? "income" : "expense";
+                  String bankName = BANK_PACKAGES.get(pkg);
+
+                  try {
+                      SharedPreferences prefs = getSharedPreferences("DompetKuNotifPrefs", Context.MODE_PRIVATE);
+                      String rawQueue = prefs.getString("queue", "[]");
+                      JSONArray queue = new JSONArray(rawQueue);
+
+                      String uniqueKey = pkg + "_" + amount + "_" + (sbn.getPostTime() / 60000L);
+                      for (int i = 0; i < queue.length(); i++) {
+                          if (uniqueKey.equals(queue.getJSONObject(i).optString("uidKey"))) {
+                              return;
+                          }
+                      }
+
+                      JSONObject item = new JSONObject();
+                      item.put("uidKey", uniqueKey);
+                      item.put("bank", bankName);
+                      item.put("type", type);
+                      item.put("amount", amount);
+                      item.put("title", title);
+                      item.put("body", body);
+                      item.put("timestamp", sbn.getPostTime());
+
+                      queue.put(item);
+                      prefs.edit().putString("queue", queue.toString()).apply();
+                  } catch (Exception ignored) {}
+              }
+
+              private long extractAmount(String text) {
+                  Pattern p = Pattern.compile("(?i)(?:rp\\.?|idr)\\s*([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+)");
+                  Matcher m = p.matcher(text);
+                  if (m.find()) {
+                      String numStr = m.group(1).replaceAll("[^0-9]", "");
+                      try {
+                          return Long.parseLong(numStr);
+                      } catch (NumberFormatException ignored) {}
+                  }
+                  return 0;
+              }
+          }
+          '''
+          with open(os.path.join(java_dir, "BankNotifListener.java"), "w") as f:
+              f.write(listener_code)
+
+          # 4. Buat BankNotifPlugin.java
+          plugin_code = '''package com.dompetku.app;
+
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.provider.Settings;
+          import android.text.TextUtils;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "BankNotif")
+          public class BankNotifPlugin extends Plugin {
+              @PluginMethod
+              public void isPermissionGranted(PluginCall call) {
+                  Context ctx = getContext();
+                  String pkgName = ctx.getPackageName();
+                  final String flat = Settings.Secure.getString(ctx.getContentResolver(), "enabled_notification_listeners");
+                  boolean granted = false;
+                  if (!TextUtils.isEmpty(flat)) {
+                      final String[] names = flat.split(":");
+                      for (String name : names) {
+                          final ComponentName cn = ComponentName.unflattenFromString(name);
+                          if (cn != null && TextUtils.equals(pkgName, cn.getPackageName())) {
+                              granted = true;
+                              break;
+                          }
+                      }
+                  }
+                  JSObject ret = new JSObject();
+                  ret.put("granted", granted);
+                  call.resolve(ret);
+              }
+
+              @PluginMethod
+              public void openPermissionSettings(PluginCall call) {
+                  Intent intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  getContext().startActivity(intent);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void consumePending(PluginCall call) {
+                  SharedPreferences prefs = getContext().getSharedPreferences("DompetKuNotifPrefs", Context.MODE_PRIVATE);
+                  String rawQueue = prefs.getString("queue", "[]");
+                  prefs.edit().putString("queue", "[]").apply();
+                  JSObject ret = new JSObject();
+                  ret.put("items", rawQueue);
+                  call.resolve(ret);
+              }
+          }
+          '''
+          with open(os.path.join(java_dir, "BankNotifPlugin.java"), "w") as f:
+              f.write(plugin_code)
+
+          # 5. Daftarkan BankNotifPlugin di MainActivity.java
+          main_act_path = os.path.join(java_dir, "MainActivity.java")
+          with open(main_act_path, "r") as f:
+              ma_data = f.read()
+          if "registerPlugin(BankNotifPlugin.class)" not in ma_data:
+              ma_data = ma_data.replace(
+                  "public class MainActivity extends BridgeActivity {}",
+                  "import android.os.Bundle;\npublic class MainActivity extends BridgeActivity {\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    registerPlugin(BankNotifPlugin.class);\n    super.onCreate(savedInstanceState);\n  }\n}"
+              )
+              with open(main_act_path, "w") as f:
+                  f.write(ma_data)
+          PY
+
           cat << EOF >> android/app/build.gradle
 
           android {
