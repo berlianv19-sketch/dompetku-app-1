@@ -107,6 +107,19 @@ authForm.addEventListener("submit", async (e) => {
   }
 });
 
+// Login / Daftar dengan Google
+const googleLoginBtn = document.getElementById("google-login-btn");
+const googleProvider = new GoogleAuthProvider();
+
+googleLoginBtn.addEventListener("click", async () => {
+  authError.textContent = "";
+  try {
+    await signInWithPopup(auth, googleProvider);
+  } catch (err) {
+    authError.textContent = terjemahkanErrorFirebase(err.code);
+  }
+});
+
 // Logout
 logoutBtn.addEventListener("click", () => signOut(auth));
 
