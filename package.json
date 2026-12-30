@@ -1,0 +1,15 @@
+{
+  "name": "dompetku-app",
+  "version": "1.0.0",
+  "description": "Aplikasi Pengatur Keuangan Pribadi",
+  "scripts": {
+    "build": "echo 'Web assets ready'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
