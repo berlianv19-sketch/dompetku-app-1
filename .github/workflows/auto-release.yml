@@ -28,8 +28,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Buat & Simpan Keystore Tetap (SHA-1 Permanen)
+      - name: Siapkan Keystore Permanen (SHA-1 Statis)
         run: |
+          mkdir -p ~/.android
           if [ ! -f debug.keystore ]; then
             keytool -genkey -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
@@ -38,9 +39,10 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add debug.keystore
-            git commit -m "chore: simpan debug.keystore tetap [skip ci]"
+            git commit -m "chore: simpan debug.keystore permanen [skip ci]"
             git push
           fi
+          cp debug.keystore ~/.android/debug.keystore
 
       - name: Siapkan folder web untuk Capacitor
         run: |
@@ -52,7 +54,6 @@ jobs:
           npm install
           npx cap add android
           cp google-services.json android/app/google-services.json
-          cp debug.keystore android/app/debug.keystore
           npx cap sync android
           python3 -c '
           path = "android/app/src/main/res/values/strings.xml"
@@ -78,4 +79,4 @@ jobs:
 
           gh release create "$TAG" "$APK_NAME" \
             --title "DompetKu $TAG" \
-            --notes "Rilis otomatis versi $TAG. SHA-1 APK: \`$SHA1\`"
+            --notes "Rilis otomatis versi $TAG. SHA-1 APK Statis: \`$SHA1\`"
