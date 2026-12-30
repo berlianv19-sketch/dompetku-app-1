@@ -107,42 +107,105 @@
 
       <!-- Form Tambah Transaksi & Daftar Riwayat -->
       <section class="content-grid">
-        <div class="card">
-          <div class="card-header">
-            <h2>Catat Transaksi</h2>
-          </div>
-          <form id="transaction-form">
-            <div class="form-group">
-              <label for="desc">Keterangan</label>
-              <input type="text" id="desc" placeholder="Contoh: Gaji Bulanan, Kopi, Makan Siang" required />
+        <div class="stack-column">
+          <!-- Transaksi Sekali Waktu -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Catat Transaksi Harian</h2>
             </div>
-
-            <div class="form-row">
+            <form id="transaction-form">
               <div class="form-group">
-                <label for="amount">Nominal (Rp)</label>
-                <input type="number" id="amount" placeholder="50000" min="1" inputmode="numeric" required />
+                <label for="desc">Keterangan</label>
+                <input type="text" id="desc" placeholder="Contoh: Makan Siang, Belanja, Bonus" required />
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="amount">Nominal (Rp)</label>
+                  <input type="number" id="amount" placeholder="50000" min="1" inputmode="numeric" required />
+                </div>
+
+                <div class="form-group">
+                  <label for="type">Jenis</label>
+                  <div class="select-wrapper">
+                    <select id="type">
+                      <option value="income">Pemasukan (+)</option>
+                      <option value="expense">Pengeluaran (-)</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
               <div class="form-group">
-                <label for="type">Jenis</label>
+                <label for="date">Tanggal Transaksi</label>
+                <input type="date" id="date" required />
+              </div>
+
+              <button type="submit" class="btn btn-primary full-width">Simpan Transaksi</button>
+            </form>
+          </div>
+
+          <!-- Jadwal Otomatis: Pemasukan Bulanan, Pengeluaran Tetap & Cicilan -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Jadwal Bulanan & Cicilan</h2>
+              <p class="card-subtitle">Otomatis tercatat setiap bulan tanpa perlu input ulang.</p>
+            </div>
+            <form id="recurring-form">
+              <div class="form-group">
+                <label for="rec-category">Kategori Jadwal</label>
                 <div class="select-wrapper">
-                  <select id="type">
-                    <option value="income">Pemasukan (+)</option>
-                    <option value="expense">Pengeluaran (-)</option>
+                  <select id="rec-category">
+                    <option value="monthly_income">Pemasukan Bulanan (+)</option>
+                    <option value="fixed_expense">Pengeluaran Tetap (-)</option>
+                    <option value="installment">Cicilan / Kredit (-)</option>
                   </select>
                 </div>
               </div>
-            </div>
 
-            <div class="form-group">
-              <label for="date">Tanggal Transaksi</label>
-              <input type="date" id="date" required />
-            </div>
+              <div class="form-group">
+                <label for="rec-desc">Keterangan</label>
+                <input type="text" id="rec-desc" placeholder="Contoh: Gaji, WiFi, Cicilan Motor" required />
+              </div>
 
-            <button type="submit" class="btn btn-primary full-width">Simpan Transaksi</button>
-          </form>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="rec-amount">Nominal / Bulan (Rp)</label>
+                  <input type="number" id="rec-amount" placeholder="1000000" min="1" inputmode="numeric" required />
+                </div>
+
+                <div class="form-group">
+                  <label for="rec-day">Setiap Tanggal</label>
+                  <input type="number" id="rec-day" placeholder="1 - 31" min="1" max="31" inputmode="numeric" required />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="rec-start-month">Mulai Bulan</label>
+                  <input type="month" id="rec-start-month" required />
+                </div>
+
+                <div class="form-group hidden" id="rec-tenor-group">
+                  <label for="rec-tenor">Jumlah Cicilan (Kali)</label>
+                  <input type="number" id="rec-tenor" placeholder="Contoh: 12" min="1" max="360" inputmode="numeric" />
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-secondary full-width">Aktifkan Jadwal Otomatis</button>
+            </form>
+
+            <!-- Daftar Jadwal Aktif -->
+            <div class="recurring-list-wrapper">
+              <h3>Daftar Jadwal Aktif</h3>
+              <ul id="recurring-list" class="recurring-list">
+                <!-- Item jadwal otomatis dimuat via JS -->
+              </ul>
+            </div>
+          </div>
         </div>
 
+        <!-- Riwayat Transaksi -->
         <div class="card">
           <div class="list-header">
             <h2>Riwayat Transaksi</h2>
