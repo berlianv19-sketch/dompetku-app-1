@@ -20,30 +20,15 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// GANTI KONFIGURASI INI DENGAN MILIK PROYEK FIREBASE ANDA
-<script type="module">
-  // Import the functions you need from the SDKs you need
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-  import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
-  // TODO: Add SDKs for Firebase products that you want to use
-  // https://firebase.google.com/docs/web/setup#available-libraries
-
-  // Your web app's Firebase configuration
-  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-  const firebaseConfig = {
-    apiKey: "AIzaSyBY75xvCAhDSnAPBw20uFfr1s6l86yxhk0",
-    authDomain: "dompetku-4aca9.firebaseapp.com",
-    projectId: "dompetku-4aca9",
-    storageBucket: "dompetku-4aca9.firebasestorage.app",
-    messagingSenderId: "136117746341",
-    appId: "1:136117746341:web:b26a679d92426d6c306b4c",
-    measurementId: "G-43L0KC1K1D"
-  };
-
-  // Initialize Firebase
-  const app = initializeApp(firebaseConfig);
-  const analytics = getAnalytics(app);
-</script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBY75xvCAhDSnAPBw20uFfr1s6l86yxhk0",
+  authDomain: "dompetku-4aca9.firebaseapp.com",
+  projectId: "dompetku-4aca9",
+  storageBucket: "dompetku-4aca9.firebasestorage.app",
+  messagingSenderId: "136117746341",
+  appId: "1:136117746341:web:b26a679d92426d6c306b4c",
+  measurementId: "G-43L0KC1K1D"
+};
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -256,7 +241,8 @@ function terjemahkanErrorFirebase(code) {
     "auth/invalid-credential": "Email atau kata sandi salah.",
     "auth/email-already-in-use": "Email ini sudah terdaftar.",
     "auth/weak-password": "Kata sandi minimal 6 karakter.",
-    "auth/invalid-email": "Format email tidak valid."
+    "auth/invalid-email": "Format email tidak valid.",
+    "auth/popup-closed-by-user": "Jendela login Google ditutup sebelum selesai."
   };
   return map[code] || "Terjadi kesalahan autentikasi (" + code + ")";
 }
