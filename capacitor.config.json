@@ -4,5 +4,12 @@
   "webDir": "www",
   "server": {
     "androidScheme": "https"
+  },
+  "plugins": {
+    "GoogleAuth": {
+      "scopes": ["profile", "email"],
+      "serverClientId": "136117746341-2s2jfou43vnfcjb7b1k42nrhv6qk11c7.apps.googleusercontent.com",
+      "forceCodeForRefreshToken": true
+    }
   }
 }
