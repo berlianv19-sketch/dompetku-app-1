@@ -51,7 +51,7 @@ jobs:
           mkdir -p www
           cp index.html style.css app.js www/
 
-      - name: Install Capacitor & Konfigurasi Android + Notification Listener
+      - name: Install Capacitor & Konfigurasi Android Release + Notification Listener
         run: |
           npm install
           npx cap add android
@@ -88,11 +88,11 @@ jobs:
           with open(manifest_path, "w") as f:
               f.write(m_data.replace("</application>", service_xml))
 
-          # 3. Buat BankNotifListener.java (menggunakan raw string r''' agar regex Java valid)
+          # 3. Buat BankNotifListener.java
           java_dir = "android/app/src/main/java/com/dompetku/app"
           os.makedirs(java_dir, exist_ok=True)
 
-          listener_code = r'''package com.dompetku.app;
+          listener_code = '''package com.dompetku.app;
 
           import android.app.Notification;
           import android.content.Context;
@@ -192,7 +192,7 @@ jobs:
               }
 
               private long extractAmount(String text) {
-                  Pattern p = Pattern.compile("(?i)(?:rp\\.?|idr)\\s*([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+)");
+                  Pattern p = Pattern.compile("(?i)(?:rp[.]?|idr)[ ]*([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+)");
                   Matcher m = p.matcher(text);
                   if (m.find()) {
                       String numStr = m.group(1).replaceAll("[^0-9]", "");
@@ -208,7 +208,7 @@ jobs:
               f.write(listener_code)
 
           # 4. Buat BankNotifPlugin.java
-          plugin_code = r'''package com.dompetku.app;
+          plugin_code = '''package com.dompetku.app;
 
           import android.content.ComponentName;
           import android.content.Context;
@@ -280,6 +280,14 @@ jobs:
                   f.write(ma_data)
           PY
 
+          cat << 'EOF' >> android/app/proguard-rules.pro
+          -keep class com.dompetku.app.** { *; }
+          -keep class com.codetrixstudio.capacitor.GoogleAuth.** { *; }
+          -keepclassmembers class * extends com.getcapacitor.Plugin {
+              @com.getcapacitor.annotation.PluginMethod <methods>;
+          }
+          EOF
+
           cat << EOF >> android/app/build.gradle
 
           android {
@@ -292,28 +300,31 @@ jobs:
                   }
               }
               buildTypes {
-                  debug {
+                  release {
                       signingConfig signingConfigs.dompetkuKey
+                      minifyEnabled true
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
               }
           }
           EOF
 
-      - name: Build File APK
+      - name: Build File APK Release
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
       - name: Buat GitHub Release & Upload APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v1.0.${{ github.run_number }}"
-          APK_NAME="DompetKu-${TAG}.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          APK_NAME="DompetKu-${TAG}-release.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           SHA1=$(keytool -printcert -jarfile "$APK_NAME" | grep -i "SHA1:" | awk '{print $2}')
 
           gh release create "$TAG" "$APK_NAME" \
-            --title "DompetKu $TAG" \
-            --notes "Rilis otomatis versi $TAG. SHA-1 APK Permanen: \`$SHA1\`"
+            --title "DompetKu $TAG (Release)" \
+            --notes "Rilis produksi versi $TAG. SHA-1 APK Permanen: \`$SHA1\`"
