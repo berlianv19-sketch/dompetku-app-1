@@ -37,6 +37,7 @@ jobs:
         run: |
           npm install
           npx cap add android
+          cp google-services.json android/app/google-services.json
           npx cap sync android
           python3 -c '
           path = "android/app/src/main/res/values/strings.xml"
@@ -58,7 +59,7 @@ jobs:
           TAG="v1.0.${{ github.run_number }}"
           APK_NAME="DompetKu-${TAG}.apk"
           cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
-          SHA1=$(keytool -printcert -jarfile "$APK_NAME" | grep "SHA1:" | awk '{print $2}')
+          SHA1=$(keytool -printcert -jarfile "$APK_NAME" | grep -i "SHA1:" | awk '{print $2}')
 
           gh release create "$TAG" "$APK_NAME" \
             --title "DompetKu $TAG" \
